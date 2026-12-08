@@ -7,10 +7,13 @@ const validateAppointment = require("../middleware/validateAppointment");
 
 const {
   bookAppointment,
+  getAvailableSlots,
   getMyAppointments,
   cancelAppointment,
   updateAppointmentStatus
 } = require("../controllers/appointmentController");
+
+router.get("/availability", getAvailableSlots);
 
 // Patient books an appointment
 router.post(

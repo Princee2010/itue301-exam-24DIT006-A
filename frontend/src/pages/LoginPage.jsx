@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -12,6 +12,7 @@ function LoginPage() {
 
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -36,7 +37,7 @@ function LoginPage() {
       navigate(
         data.user.role === "doctor"
           ? "/doctor"
-          : "/my-appointments"
+          : "/doctors"
       );
     } catch (err) {
       setError(err.message);
@@ -50,6 +51,9 @@ function LoginPage() {
       <form className="form-card" onSubmit={handleSubmit}>
         <h1>MediSlot Login</h1>
         <p>Login to manage your clinic appointments.</p>
+        {location.state?.message && (
+          <p className="success" role="status">{location.state.message}</p>
+        )}
 
         <label>Email</label>
         <input
@@ -72,6 +76,10 @@ function LoginPage() {
         <button type="submit" disabled={loading}>
           {loading ? "Logging in..." : "Login"}
         </button>
+
+        <p className="form-footer">
+          New to MediSlot? <Link to="/register">Create a patient account</Link>
+        </p>
       </form>
     </div>
   );

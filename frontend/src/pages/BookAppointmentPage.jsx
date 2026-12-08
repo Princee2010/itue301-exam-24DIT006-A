@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -10,9 +11,11 @@ const timeSlots = [
 
 function BookAppointmentPage() {
   const { token } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [doctors, setDoctors] = useState([]);
-  const [doctorId, setDoctorId] = useState("");
+  const [doctorId, setDoctorId] = useState(searchParams.get("doctor") || "");
   const [date, setDate] = useState("");
   const [timeSlot, setTimeSlot] = useState("");
   const [visitType, setVisitType] = useState("in-person");
@@ -21,6 +24,8 @@ function BookAppointmentPage() {
   );
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [bookedSlots, setBookedSlots] = useState([]);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
 
   useEffect(() => {
     const fetchDoctors = async () => {
@@ -40,6 +45,49 @@ function BookAppointmentPage() {
 
     fetchDoctors();
   }, []);
+
+  useEffect(() => {
+    if (!doctorId || !date) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const fetchAvailability = async () => {
+      setAvailabilityLoading(true);
+      setMessage("");
+
+      try {
+        const query = new URLSearchParams({ doctorId, date });
+        const response = await fetch(
+          `${API_URL}/api/v1/appointments/availability?${query}`,
+          { signal: controller.signal }
+        );
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Could not load available times");
+        }
+
+        const nextBookedSlots = data.bookedSlots || [];
+        setBookedSlots(nextBookedSlots);
+        setTimeSlot((currentSlot) =>
+          nextBookedSlots.includes(currentSlot) ? "" : currentSlot
+        );
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          setBookedSlots([]);
+          setMessage(error.message || "Could not load available times");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setAvailabilityLoading(false);
+        }
+      }
+    };
+
+    fetchAvailability();
+    return () => controller.abort();
+  }, [doctorId, date]);
 
   const selectedDoctor = doctors.find(
     (doctor) => doctor._id === doctorId
@@ -80,6 +128,7 @@ function BookAppointmentPage() {
       setDate("");
       setTimeSlot("");
       setVisitType("in-person");
+      navigate("/book", { replace: true });
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -90,48 +139,71 @@ function BookAppointmentPage() {
   return (
     <div className="page-container">
       <form className="form-card" onSubmit={handleSubmit}>
+        <Link className="back-link" to="/doctors">← Browse doctors</Link>
         <h1>Book Appointment</h1>
+        <p>Choose your doctor and an available time for your visit.</p>
 
-        <label>Select Doctor</label>
+        <label htmlFor="doctor">Select doctor</label>
         <select
+          id="doctor"
           value={doctorId}
-          onChange={(e) => setDoctorId(e.target.value)}
+          onChange={(e) => {
+            setDoctorId(e.target.value);
+            setBookedSlots([]);
+            setTimeSlot("");
+          }}
           required
         >
           <option value="">Choose a doctor</option>
 
-          {doctors
-            .filter((doctor) => doctor.isAvailable)
-            .map((doctor) => (
+          {doctors.map((doctor) => (
               <option key={doctor._id} value={doctor._id}>
-                {doctor.name} - {doctor.specialization} (₹{doctor.consultationFee})
+                {doctor.name} · {doctor.specialization} (₹{doctor.consultationFee})
+                {!doctor.isAvailable ? " · unavailable" : ""}
               </option>
-            ))}
-        </select>
-
-        <label>Date</label>
-        <input
-          type="date"
-          value={date}
-          min={minimumDate}
-          onChange={(e) => setDate(e.target.value)}
-          required
-        />
-
-        <label>Time Slot</label>
-        <select
-          value={timeSlot}
-          onChange={(e) => setTimeSlot(e.target.value)}
-          required
-        >
-          <option value="">Choose a time</option>
-          {timeSlots.map((slot) => (
-            <option key={slot} value={slot}>{slot}</option>
           ))}
         </select>
 
-        <label>Visit Type</label>
+        <label htmlFor="date">Appointment date</label>
+        <input
+          id="date"
+          type="date"
+          value={date}
+          min={minimumDate}
+          onChange={(e) => {
+            setDate(e.target.value);
+            setBookedSlots([]);
+            setTimeSlot("");
+          }}
+          required
+        />
+
+        <label htmlFor="timeSlot">Available time</label>
         <select
+          id="timeSlot"
+          value={timeSlot}
+          onChange={(e) => setTimeSlot(e.target.value)}
+          required
+          disabled={!doctorId || !date || availabilityLoading}
+        >
+          <option value="">
+            {availabilityLoading ? "Checking availability..." : "Choose a time"}
+          </option>
+          {timeSlots.map((slot) => (
+            <option key={slot} value={slot} disabled={bookedSlots.includes(slot)}>
+              {slot}{bookedSlots.includes(slot) ? " · booked" : ""}
+            </option>
+          ))}
+        </select>
+        {doctorId && date && !availabilityLoading && (
+          <p className="field-hint">
+            {timeSlots.length - bookedSlots.length} time slots available for this date.
+          </p>
+        )}
+
+        <label htmlFor="visitType">Visit type</label>
+        <select
+          id="visitType"
           value={visitType}
           onChange={(e) => setVisitType(e.target.value)}
         >
@@ -143,7 +215,7 @@ function BookAppointmentPage() {
 
         {message && <p>{message}</p>}
 
-        <button type="submit" disabled={loading || !selectedDoctor}>
+        <button type="submit" disabled={loading || !selectedDoctor?.isAvailable || availabilityLoading}>
           {loading ? "Booking..." : "Book Appointment"}
         </button>
       </form>

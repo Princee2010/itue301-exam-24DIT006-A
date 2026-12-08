@@ -3,9 +3,16 @@ const test = require("node:test");
 
 const Appointment = require("../models/Appointment");
 const Doctor = require("../models/Doctor");
-const { bookAppointment } = require("../controllers/appointmentController");
+const {
+  bookAppointment,
+  getAvailableSlots
+} = require("../controllers/appointmentController");
 
-function createHarness(t, { doctor, existingAppointment = null } = {}) {
+function createHarness(t, {
+  doctor,
+  existingAppointment = null,
+  createError = null
+} = {}) {
   const originalFindById = Doctor.findById;
   const originalFindOne = Appointment.findOne;
   const originalCreate = Appointment.create;
@@ -28,6 +35,7 @@ function createHarness(t, { doctor, existingAppointment = null } = {}) {
     return existingAppointment;
   };
   Appointment.create = async (appointment) => {
+    if (createError) throw createError;
     createdAppointment = appointment;
     return appointment;
   };
@@ -130,6 +138,101 @@ test("allows a cancelled slot to be booked and calculates the video fee on the b
   assert.deepEqual(harness.appointmentQuery.status, { $ne: "cancelled" });
   assert.equal(harness.createdAppointment.fee, 400);
   assert.equal(harness.createdAppointment.patientId, "patient-id");
+});
+
+test("rejects a slot claimed by a concurrent booking", async (t) => {
+  const harness = createHarness(t, {
+    doctor: { isAvailable: true, consultationFee: 500 },
+    createError: { code: 11000, keyPattern: { slotKey: 1 } }
+  });
+
+  await harness.run();
+
+  assert.equal(harness.statusCode, 409);
+  assert.equal(harness.responseBody.message, "This doctor and time slot are already booked");
+});
+
+test("stores a stable key for each doctor's date and time slot", async (t) => {
+  const harness = createHarness(t, {
+    doctor: { isAvailable: true, consultationFee: 500 }
+  });
+
+  await harness.run();
+
+  assert.equal(
+    harness.createdAppointment.slotKey,
+    "doctor-id:2026-12-10:09:00"
+  );
+});
+
+test("lists occupied slots for the requested doctor and date", async (t) => {
+  const originalFind = Appointment.find;
+  let query;
+  Appointment.find = (value) => {
+    query = value;
+    return {
+      select: async () => [{ timeSlot: "09:00" }, { timeSlot: "10:30" }]
+    };
+  };
+  t.after(() => {
+    Appointment.find = originalFind;
+  });
+
+  const req = {
+    query: {
+      doctorId: "507f1f77bcf86cd799439011",
+      date: "2026-12-10"
+    }
+  };
+  let statusCode;
+  let responseBody;
+  let nextError;
+  const res = {
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(body) {
+      responseBody = body;
+      return this;
+    }
+  };
+
+  await getAvailableSlots(req, res, (error) => {
+    nextError = error;
+  });
+
+  if (nextError) throw nextError;
+  assert.equal(statusCode, 200);
+  assert.deepEqual(responseBody.bookedSlots, ["09:00", "10:30"]);
+  assert.deepEqual(query, {
+    doctorId: "507f1f77bcf86cd799439011",
+    date: new Date("2026-12-10T00:00:00.000Z"),
+    status: { $ne: "cancelled" }
+  });
+});
+
+test("rejects malformed dates when checking slot availability", async () => {
+  let statusCode;
+  const res = {
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json() {
+      return this;
+    }
+  };
+
+  await getAvailableSlots(
+    { query: { doctorId: "507f1f77bcf86cd799439011", date: "not-a-date" } },
+    res,
+    (error) => {
+      throw error;
+    }
+  );
+
+  assert.equal(statusCode, 400);
 });
 
 test("normalizes the lookup and saved appointment date to UTC midnight", async (t) => {

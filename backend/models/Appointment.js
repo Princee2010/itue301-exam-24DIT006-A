@@ -34,6 +34,10 @@ const appointmentSchema = new mongoose.Schema(
       ]
     },
 
+    slotKey: {
+      type: String
+    },
+
     visitType: {
       type: String,
       enum: ["in-person", "video"],
@@ -61,12 +65,13 @@ const appointmentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Prevent duplicate active bookings from being treated as the same slot.
-appointmentSchema.index({
-  doctorId: 1,
-  date: 1,
-  timeSlot: 1
-});
+appointmentSchema.index(
+  { slotKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { slotKey: { $type: "string" } }
+  }
+);
 
 appointmentSchema.index({
   patientId: 1,

@@ -1,5 +1,6 @@
 const Appointment = require("../models/Appointment");
 const Doctor = require("../models/Doctor");
+const mongoose = require("mongoose");
 const appointmentEvents = require("../events/appointmentEvents");
 
 // Generate unique appointment number
@@ -56,6 +57,7 @@ const bookAppointment = async (req, res, next) => {
       doctorId,
       date: appointmentDate,
       timeSlot,
+      slotKey: `${doctorId}:${appointmentDate.toISOString().slice(0, 10)}:${timeSlot}`,
       visitType,
       fee,
       status: "booked"
@@ -74,6 +76,44 @@ const bookAppointment = async (req, res, next) => {
       appointment
     });
 
+  } catch (error) {
+    if (error.code === 11000 && error.keyPattern?.slotKey) {
+      return res.status(409).json({
+        success: false,
+        message: "This doctor and time slot are already booked"
+      });
+    }
+    next(error);
+  }
+};
+
+const getAvailableSlots = async (req, res, next) => {
+  try {
+    const { doctorId, date } = req.query;
+    const appointmentDate = new Date(date);
+
+    if (
+      !mongoose.isValidObjectId(doctorId) ||
+      !date ||
+      Number.isNaN(appointmentDate.getTime()) ||
+      appointmentDate.toISOString().slice(0, 10) !== date
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid doctor and appointment date are required"
+      });
+    }
+
+    const appointments = await Appointment.find({
+      doctorId,
+      date: appointmentDate,
+      status: { $ne: "cancelled" }
+    }).select("timeSlot -_id");
+
+    res.status(200).json({
+      success: true,
+      bookedSlots: appointments.map((appointment) => appointment.timeSlot)
+    });
   } catch (error) {
     next(error);
   }
@@ -124,6 +164,7 @@ const cancelAppointment = async (req, res, next) => {
     }
 
     appointment.status = "cancelled";
+    appointment.slotKey = undefined;
     await appointment.save();
 
     res.status(200).json({
@@ -176,6 +217,7 @@ const updateAppointmentStatus = async (req, res, next) => {
 
 module.exports = {
   bookAppointment,
+  getAvailableSlots,
   getMyAppointments,
   cancelAppointment,
   updateAppointmentStatus

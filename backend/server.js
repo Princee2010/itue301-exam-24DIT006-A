@@ -13,6 +13,8 @@ const authRoutes = require("./routes/authRoutes");
 const doctorRoutes = require("./routes/doctorRoutes");
 const appointmentRoutes = require("./routes/appointmentRoutes");
 
+require("./listeners/reminderListener");
+
 const app = express();
 
 // Global middleware

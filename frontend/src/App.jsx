@@ -8,7 +8,6 @@ import LoginPage from "./pages/LoginPage";
 import BookAppointmentPage from "./pages/BookAppointmentPage";
 import MyAppointmentsPage from "./pages/MyAppointmentsPage";
 
-// DoctorPanel is loaded only when its route is opened.
 const DoctorPanel = lazy(() => import("./pages/DoctorPanel"));
 
 function App() {

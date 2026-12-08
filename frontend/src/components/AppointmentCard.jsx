@@ -7,7 +7,6 @@ const statusColors = {
 };
 
 function AppointmentCard({
-  id,
   appointmentNo,
   doctorName,
   date,
@@ -54,7 +53,7 @@ function AppointmentCard({
       {status === "booked" && (
         <button
           className="cancel-btn"
-          onClick={() => onCancel(id)}
+          onClick={() => onCancel(appointmentNo)}
         >
           Cancel
         </button>

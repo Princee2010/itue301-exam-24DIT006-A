@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -16,6 +16,9 @@ function BookAppointmentPage() {
   const [date, setDate] = useState("");
   const [timeSlot, setTimeSlot] = useState("");
   const [visitType, setVisitType] = useState("in-person");
+  const [minimumDate] = useState(
+    () => new Date().toISOString().split("T")[0]
+  );
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -110,7 +113,7 @@ function BookAppointmentPage() {
         <input
           type="date"
           value={date}
-          min={new Date().toISOString().split("T")[0]}
+          min={minimumDate}
           onChange={(e) => setDate(e.target.value)}
           required
         />

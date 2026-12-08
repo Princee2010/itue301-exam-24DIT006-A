@@ -1,11 +1,5 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  useCallback
-} from "react";
-
-const AuthContext = createContext();
+import { useState, useCallback } from "react";
+import AuthContext from "./authStore";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(
@@ -45,8 +39,4 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  return useContext(AuthContext);
 }

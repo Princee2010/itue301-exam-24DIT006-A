@@ -1,5 +1,6 @@
 const Appointment = require("../models/Appointment");
 const Doctor = require("../models/Doctor");
+const appointmentEvents = require("../events/appointmentEvents");
 
 // Generate unique appointment number
 const generateAppointmentNo = () => {
@@ -58,6 +59,13 @@ const bookAppointment = async (req, res, next) => {
       visitType,
       fee,
       status: "booked"
+    });
+
+    appointmentEvents.emit("appointment-booked", {
+      appointmentNo: appointment.appointmentNo,
+      doctorName: doctor.name,
+      date: appointmentDate,
+      timeSlot
     });
 
     res.status(201).json({

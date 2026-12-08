@@ -1,10 +1,26 @@
 const Doctor = require("../models/Doctor");
+const NodeCache = require("node-cache");
+
+const doctorsCache = new NodeCache({ stdTTL: 60 });
+const doctorsCacheKey = "doctors:all";
 
 // Get all doctors
 const getDoctors = async (req, res, next) => {
   try {
-    const doctors = await Doctor.find();
+    const cachedDoctors = doctorsCache.get(doctorsCacheKey);
 
+    if (cachedDoctors !== undefined) {
+      res.set("X-Cache", "HIT");
+      return res.status(200).json({
+        success: true,
+        doctors: cachedDoctors
+      });
+    }
+
+    const doctors = await Doctor.find();
+    doctorsCache.set(doctorsCacheKey, doctors);
+
+    res.set("X-Cache", "MISS");
     res.status(200).json({
       success: true,
       doctors
@@ -28,6 +44,7 @@ const toggleAvailability = async (req, res, next) => {
 
     doctor.isAvailable = !doctor.isAvailable;
     await doctor.save();
+    doctorsCache.del(doctorsCacheKey);
 
     res.status(200).json({
       success: true,

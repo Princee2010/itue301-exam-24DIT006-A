@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import { useNavigate } from "react-router-dom";
 import AppointmentCard from "../components/AppointmentCard";
 
@@ -12,6 +12,7 @@ function MyAppointmentsPage() {
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cancelError, setCancelError] = useState("");
 
   const [statusFilter, setStatusFilter] = useState("All");
   const [typeFilter, setTypeFilter] = useState("All");
@@ -44,7 +45,7 @@ function MyAppointmentsPage() {
         }
 
         setAppointments(data.appointments || []);
-      } catch (err) {
+      } catch {
         setError(
           "Unable to load your appointments. Please try again."
         );
@@ -66,6 +67,8 @@ function MyAppointmentsPage() {
 
   // Cancel appointment without fetching the entire list again.
   const handleCancel = async (id) => {
+    setCancelError("");
+
     try {
       const response = await fetch(
         `${API_URL}/api/v1/appointments/${id}/cancel`,
@@ -99,7 +102,7 @@ function MyAppointmentsPage() {
         )
       );
     } catch (err) {
-      alert(err.message);
+      setCancelError(err.message || "Cancellation failed. Please try again.");
     }
   };
 
@@ -153,13 +156,14 @@ function MyAppointmentsPage() {
           </div>
         </div>
 
+        {cancelError && <p className="error" role="alert">{cancelError}</p>}
+
         {filteredAppointments.length === 0 ? (
           <p>No appointments found.</p>
         ) : (
           filteredAppointments.map((appointment) => (
             <AppointmentCard
               key={appointment._id}
-              id={appointment._id}
               appointmentNo={appointment.appointmentNo}
               doctorName={appointment.doctorId?.name || "Doctor"}
               date={appointment.date}
@@ -167,7 +171,11 @@ function MyAppointmentsPage() {
               visitType={appointment.visitType}
               status={appointment.status}
               fee={appointment.fee}
-              onCancel={handleCancel}
+              onCancel={(appointmentNo) => {
+                if (appointmentNo === appointment.appointmentNo) {
+                  handleCancel(appointment._id);
+                }
+              }}
             />
           ))
         )}
